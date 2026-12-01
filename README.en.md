@@ -5,7 +5,7 @@
 [![npm](https://img.shields.io/npm/v/dsh-plugin-smooth-stream)](https://www.npmjs.com/package/dsh-plugin-smooth-stream)
 [![CI](https://github.com/SpookySandwich/dsh-plugin-smooth-stream/actions/workflows/ci.yml/badge.svg)](https://github.com/SpookySandwich/dsh-plugin-smooth-stream/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![dsh](https://img.shields.io/badge/dsh-0.2.3--alpha.2-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
+[![dsh](https://img.shields.io/badge/dsh-0.2.3--alpha.3-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
 [![deepseek1024](https://img.shields.io/badge/deepseek1024-listed-4b8dff)](https://deepseek1024.com/plugins/SpookySandwich/dsh-smooth-stream)
 [![stars](https://img.shields.io/github/stars/SpookySandwich/dsh-plugin-smooth-stream?style=flat&label=stars)](https://github.com/SpookySandwich/dsh-plugin-smooth-stream/stargazers)
 
@@ -60,7 +60,9 @@ Eight entrances, each tuned to its own rhythm; all recorded over the same reply 
 
 ## Compatibility
 
-Unreleased: Support official DSH `0.2.3-alpha.2`, which requires Node.js `^24.22.3 || >=26.13.1`.
+Unreleased: Support official DSH `0.2.3-alpha.3`, which requires Node.js `^24.22.3 || >=26.13.1`. Tables in replies now match native output: Smooth Stream's own table styles apply only to its fallback Markdown renderer, so tables rendered by the host no longer get extra margins or top-aligned cells, and wide tables (four or more columns) extend from the message column to the right edge of the conversation area as they do natively. Wipe, Iris and Soak no longer leave their clip or mask on a block once its entrance ends, so a wide table in a reply revealed in a single batch, or inside a list, is no longer cut off. Verified on the `0.2.3-alpha.3` web host that replies render through the host's React 19 Markdown renderer, including in subagent chats and the experimental side chat (`/side`). The experimental per-package `style` isolation works; `script` isolation is not supported.
+
+Version `1.6.7`: Support official DSH `0.2.3-alpha.2`, which requires Node.js `^24.22.3 || >=26.13.1`.
 
 Version `1.6.6`: Support official dsh `0.2.3-alpha.1` while retaining the existing compatibility range. Fix smooth scroll-follow losing the bottom with default settings on `0.2.2-rc.5` and `0.2.3-alpha.1` in `1.6.4` and `1.6.5`: instead of setting `scroll-behavior: smooth` on the host conversation scroller, `useGrowthGlide` eases the height of each newly revealed batch while streaming so native host follow stays locked to the bottom. Update `resolveSmoothFilePath` to match `0.2.3-alpha.1` session directory fallback order (live `workingDirectory` projection, session-list projections, then initial `cwd`) so file links and context menus target the active worktree directory. (Note: the published `@deepseek-ai/dsh@0.2.3-alpha.1` package on npm will not start until DeepSeek republishes `@deepseek-ai/cordis-plugin-loader` and `@deepseek-ai/cordis-plugin-include`.)
 
@@ -80,11 +82,11 @@ Version `1.3.0`: Load on official dsh `0.2.0-rc.2`. Rendering still registers on
 
 Version `1.2.0`: Declare the current UI renderer service provider and the verified DSH release range. Existing rendering behavior passes the current host checks.
 
-The declared host range is `>=0.2.0-rc.2 <0.3.0-0 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-rc.1 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.1 || 0.2.3-alpha.2`; official dsh `0.2.0-rc.2`, `0.2.1-rc.2`, `0.2.1-rc.5`, `0.2.2-rc.1`, `0.2.2-rc.3`, `0.2.2-rc.4`, `0.2.2-rc.5`, `0.2.3-alpha.1`, and `0.2.3-alpha.2` satisfy it. Keep the previous plugin release on older DSH. [Validation record](.github/reviews/dsh-0.2.2-rc.1.md).
+The declared host range is `>=0.2.0-rc.2 <0.3.0-0 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-rc.1 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.1 || 0.2.3-alpha.2 || 0.2.3-alpha.3`; official dsh `0.2.0-rc.2`, `0.2.1-rc.2`, `0.2.1-rc.5`, `0.2.2-rc.1`, `0.2.2-rc.3`, `0.2.2-rc.4`, `0.2.2-rc.5`, `0.2.3-alpha.1`, `0.2.3-alpha.2`, and `0.2.3-alpha.3` satisfy it. Keep the previous plugin release on older DSH. [Validation record](.github/reviews/dsh-0.2.2-rc.1.md).
 
 Download the `.tgz` archive from the [latest GitHub Release](https://github.com/SpookySandwich/dsh-plugin-smooth-stream/releases/latest), then run `dsh plugin --profile desktop add <path-to-downloaded-archive.tgz>` with the actual archive path.
 
-The current compatibility target is DSH `0.2.3-alpha.2`. Run `npm ci`, `npm test`, and `npm run check:package` to verify the build and package. Restart DSH after updating.
+The current compatibility target is DSH `0.2.3-alpha.3`. Run `npm ci`, `npm test`, and `npm run check:package` to verify the build and package. Restart DSH after updating.
 
 
 - Uses the host client services, Markdown and image APIs; automated tests cover loading and component rendering.

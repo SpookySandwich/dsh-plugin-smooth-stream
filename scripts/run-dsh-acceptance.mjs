@@ -127,6 +127,14 @@ try {
           while (await closed.count()) await closed.first().click();
         }
       };
+      const showAcceptance = async () => {
+        await page.getByText('Smooth Stream acceptance', { exact: true }).first().click();
+        await page.locator('[data-chat-group-part="response"] .dss-body').getByText('SMOOTH_QA_ANSWER', { exact: true }).first().waitFor();
+        for (const button of await page.getByRole('button', { name: /^(Completed|已完成，用时)/ }).all()) {
+          if (await button.getAttribute('aria-expanded') === 'false') await button.click();
+        }
+        await expandReasoning();
+      };
       const checkMarkdown = async (body, text) => {
         await body.locator('p').first().waitFor();
         const markdown = await body.evaluate(el => ({
@@ -145,6 +153,16 @@ try {
         for (const p of markdown.paragraphs) assert.equal(p.whiteSpace, 'normal', 'Delegated Markdown must collapse soft line breaks');
         return markdown;
       };
+      // Host Markdown owns table layout: where a table starts, how far its
+      // wide-table wrapper reaches, table margins and cell alignment must not
+      // change with the renderer. Hosts before 0.2.3-alpha.3 also pad the
+      // wrapper leftward, which leaves the unscrolled table in the same place.
+      const tableLayout = () => page.locator('[data-chat-group-part="response"] table').evaluateAll(tables => tables.map(table => {
+        const wrap = table.parentElement, box = table.getBoundingClientRect();
+        return { wide: wrap.classList.contains('md-table-wide'), left: Math.round(box.left), width: Math.round(box.width),
+          right: Math.round(wrap.getBoundingClientRect().right), margin: getComputedStyle(table).margin,
+          align: getComputedStyle(table.querySelector('th')).verticalAlign };
+      }));
       const checkBody = async body => {
         if (translation) {
           const translated = body.locator('[data-cot-translation="true"][data-translation-state="ready"]');
@@ -192,9 +210,15 @@ try {
           await answer.scrollIntoViewIfNeeded();
           const layout = await answer.evaluate(el => {
             const rect = el.getBoundingClientRect();
-            return { left: rect.left, right: rect.right, width: innerWidth, contentWidth: rect.width, overflow: el.scrollWidth - el.clientWidth };
+            // Only the host's wide-table wrapper may extend past the column, and
+            // only up to the transcript's edge.
+            const breakout = Math.max(rect.right, ...[...el.querySelectorAll('.md-table-wide')].map(wrap => wrap.getBoundingClientRect().right));
+            const transcript = document.querySelector('[data-conversation-scroll]');
+            return { left: rect.left, right: rect.right, width: innerWidth, contentWidth: rect.width, overflow: el.scrollWidth - el.clientWidth,
+              breakout: breakout - rect.right, breakoutRight: breakout, transcriptRight: transcript.getBoundingClientRect().left + transcript.clientWidth };
           });
-          assert.ok(layout.contentWidth > 0 && layout.left >= -1 && layout.right <= layout.width + 1 && layout.overflow <= 1, JSON.stringify(layout));
+          assert.ok(layout.contentWidth > 0 && layout.left >= -1 && layout.right <= layout.width + 1
+            && layout.overflow <= layout.breakout + 1 && layout.breakoutRight <= layout.transcriptRight + 1, JSON.stringify(layout));
           if (process.env.DSH_QA_ARTIFACTS) await page.screenshot({ path: join(process.env.DSH_QA_ARTIFACTS, `chat-${version}-${viewport.width}.png`), fullPage: true });
         }
         await page.setViewportSize({ width: 1400, height: 1000 });
@@ -316,12 +340,54 @@ try {
           `Reduced motion follows without gliding: ${JSON.stringify(reduced)}`);
         assert.deepEqual(errors, []);
         console.log(`${version}: long-stream follow stays at the bottom with motion allowed (from fitting content and from the bottom) and with reduced motion; scrolling up releases it`);
-        await page.getByText('Smooth Stream acceptance', { exact: true }).first().click();
-        await page.locator('[data-chat-group-part="response"] .dss-body').getByText('SMOOTH_QA_ANSWER', { exact: true }).first().waitFor();
-        for (const button of await page.getByRole('button', { name: /^(Completed|已完成，用时)/ }).all()) {
-          if (await button.getAttribute('aria-expanded') === 'false') await button.click();
+        await showAcceptance();
+      }
+      if (process.env.DSH_QA_REVEAL === '1' && phase === 'fresh') {
+        // A finished entrance must leave no clip or mask behind: either would cut
+        // a wide table that extends past its block, which no longer scrolls.
+        const key = 'dsh-plugin-smooth-stream:settings';
+        const stored = await page.evaluate(key => localStorage.getItem(key), key);
+        const openReveal = async value => {
+          await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [key, value]);
+          await page.reload();
+          await page.getByText('Smooth Stream reveal', { exact: true }).first().click();
+          await page.getByText('SMOOTH_QA_REVEAL_READY', { exact: true }).first().waitFor();
+        };
+        const revealTables = () => page.locator('[data-chat-group-part="response"]').filter({ hasText: 'SMOOTH_QA_REVEAL_DONE' })
+          .evaluateAll(replies => replies.map(reply => [...reply.querySelectorAll('.md-table-wide')].map(wrap => {
+            const clips = [];
+            for (let el = wrap.parentElement; el !== reply; el = el.parentElement) {
+              const style = getComputedStyle(el);
+              if (style.clipPath !== 'none' || style.maskImage !== 'none') clips.push(`${el.tagName}.${el.className}`);
+            }
+            const table = wrap.querySelector('table').getBoundingClientRect();
+            return { left: Math.round(table.left), width: Math.round(table.width), right: Math.round(wrap.getBoundingClientRect().right), clips };
+          })));
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        const live = [];
+        for (const reveal of ['wipe', 'iris', 'soak']) {
+          await openReveal({ enabled: true, reveal, smoothFollow: true });
+          for (const kind of ['single', 'list']) {
+            const done = page.locator('.dss-body').filter({ hasText: 'SMOOTH_QA_REVEAL_DONE' });
+            const count = await done.count();
+            assert.equal((await page.request.get(`${origin}/qa/reveal-${kind}`)).status(), 200);
+            await done.nth(count).waitFor();
+            await page.waitForFunction(() => [...document.querySelectorAll('.dss-root')]
+              .every(root => root.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running')));
+            const tables = (await revealTables()).at(-1);
+            assert.ok(tables.length === 1 && tables[0].clips.length === 0, `${reveal} ${kind}: ${JSON.stringify(tables)}`);
+            live.push(tables);
+          }
         }
-        await expandReasoning();
+        if (process.env.DSH_QA_ARTIFACTS) await page.screenshot({ path: join(process.env.DSH_QA_ARTIFACTS, `reveal-${version}.png`) });
+        await openReveal({ enabled: false });
+        assert.deepEqual(await revealTables(), live, 'Revealed wide tables match native');
+        await page.evaluate(([key, stored]) => stored === null ? localStorage.removeItem(key) : localStorage.setItem(key, stored), [key, stored]);
+        await page.reload();
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        assert.deepEqual(errors, []);
+        console.log(`${version}: wide tables revealed live by Wipe, Iris and Soak (one batch, and in a list) are not clipped and match native`);
+        await showAcceptance();
       }
       if (process.env.DSH_QA_SETTINGS && phase === 'fresh') {
         const openSettings = async () => {
@@ -336,6 +402,8 @@ try {
         };
         const delegatedBody = nativeChildSlots ? await checkBody(page.locator('.dss-nr-body').first()) : undefined;
         await openSettings();
+        const delegatedTables = await tableLayout();
+        assert.ok(delegatedTables.length === initialCount + 1 && delegatedTables.every(table => table.wide), JSON.stringify(delegatedTables));
         assert.equal(await page.locator('.dss-set-opt').count(), 8);
         for (const name of ['Fade', 'Rise', 'Dissolve', 'Wipe', 'Focus', 'Glow', 'Iris', 'Soak']) {
           await page.getByRole('button', { name, exact: true }).click();
@@ -368,6 +436,9 @@ try {
         if (process.env.DSH_QA_ARTIFACTS) await page.screenshot({ path: join(process.env.DSH_QA_ARTIFACTS, `settings-${version}.png`), fullPage: true });
         await page.getByRole('checkbox', { name: /Enable Smooth Stream/ }).uncheck();
         await page.waitForFunction(() => !document.querySelector('.dss-body'));
+        await page.waitForFunction(count => document.querySelectorAll('[data-chat-group-part="response"] table').length === count, delegatedTables.length);
+        assert.deepEqual(await tableLayout(), delegatedTables, 'Delegated and native replies must share the host table layout');
+        console.log(`${version}: reply tables match the native wide-table layout`);
         if (nativeChildSlots) {
           await page.getByRole('button', { name: 'Close', exact: true }).click();
           const nativeReasoning = page.locator('[data-variant="think"]').first();

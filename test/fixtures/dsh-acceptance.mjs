@@ -10,6 +10,16 @@ const require = createRequire(join(process.env.DSH_QA_MODULES, 'package.json'));
 const { LlmAdapter, createUserMessage } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let image, scenario = 'normal', cancelForQA;
+const revealTable = indent => ['| Provider | Context | Input | Output | Region | Notes |', '| --- | --- | --- | --- | --- | --- |',
+  '| alpha-east-cloud | 128k tokens | $0.27 per 1M | $1.10 per 1M | us-east-2 | cache hits are billed cheaper |',
+  '| beta-west-cloud | 64k tokens | $0.14 per 1M | $0.28 per 1M | eu-west-1 | batch jobs get a fifty percent discount |'].map(line => indent + line).join('\n');
+const revealTexts = {
+  'reveal-ready': 'SMOOTH_QA_REVEAL_READY',
+  // No line break past the default batch sizes: the whole reply is one batch.
+  'reveal-single': 'SMOOTH_QA_REVEAL_DONE quick comparison:\n\n' + revealTable(''),
+  'reveal-list': 'Setup notes keep the reader oriented before the steps. '.repeat(10) + '\n\n1. Compare the providers.\n\n'
+    + revealTable('   ') + '\n\n2. Pick one.\n\n' + 'A closing paragraph ends the reply. '.repeat(8) + '\n\nSMOOTH_QA_REVEAL_DONE',
+};
 class LocalReply extends LlmAdapter {
   async resolveModel(provider, model) {
     return { provider, id: model, name: 'Offline smooth stream QA', inputModalities: ['text'],
@@ -28,6 +38,15 @@ class LocalReply extends LlmAdapter {
         await delay(80);
       }
       yield { type: 'text-delta', index: 0, text: 'SMOOTH_QA_LONG_DONE' };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+      return;
+    }
+    if (revealTexts[scenario]) {
+      const text = revealTexts[scenario];
+      for (let i = 0; i < text.length; i += 6) {
+        yield { type: 'text-delta', index: 0, text: text.slice(i, i + 6) };
+        await delay(25);
+      }
       yield { type: 'finish', reason: { kind: 'stop' } };
       return;
     }
@@ -64,7 +83,9 @@ class LocalReply extends LlmAdapter {
     const answerIndex = signatures ? 2 : 1;
     yield { type: 'text-delta', index: answerIndex, text: '# SMOOTH_QA_ANSWER\n\n' + 'Paragraph batching works with the official renderer. '.repeat(12) + '\n\n' };
     await delay(600);
-    yield { type: 'text-delta', index: answerIndex, text: '```js\nconst answer = 42;\n```\n\n| Item | Value |\n| --- | --- |\n| QA | 42 |\n\nSMOOTH_QA_DONE' };
+    // Five columns take the host renderer's wide-table layout.
+    yield { type: 'text-delta', index: answerIndex, text: '```js\nconst answer = 42;\n```\n\n'
+      + '| Item | Value | Unit | Owner | Note |\n| --- | --- | --- | --- | --- |\n| QA | 42 | count | plugin | A wide table keeps the host layout |\n\nSMOOTH_QA_DONE' };
     if (process.env.DSH_QA_FILES === '1') yield { type: 'text-delta', index: answerIndex, text: '\n\nSee `smooth-qa.txt` for the saved fixture.' };
     if (process.env.DSH_QA_PATH_IMAGES === '1') yield { type: 'text-delta', index: answerIndex,
       text: `\n\n![SMOOTH_QA_PATH_IMAGE](${join(process.env.DSH_HOME, 'fixture-workspace', 'smooth-qa.png').replaceAll('\\', '/')})` };
@@ -115,28 +136,40 @@ export async function apply(ctx) {
     await workspace.attachSession(id);
     await reply();
   }
-  if (process.env.DSH_QA_FOLLOW === '1') {
-    const followId = 'session-smooth-follow';
-    const known = (await ctx.sessionQuery.listSessions()).some(record => record.header.id === followId);
-    const follow = known
-      ? await ctx.agents.resume({ resumeSessionId: followId, agentOptions: { provider: 'qa-local', model: 'qa-model' } })
-      : await ctx.agents.create({ sessionId: followId, meta: { cwd }, agentOptions: { provider: 'qa-local', model: 'qa-model' } });
-    ctx.effect(() => () => follow.dispose());
+  // A further session in the workspace, opened by one short turn; run() streams a scenario into it.
+  const extraSession = async (sessionId, title, opening) => {
+    const known = (await ctx.sessionQuery.listSessions()).some(record => record.header.id === sessionId);
+    const extra = known
+      ? await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions: { provider: 'qa-local', model: 'qa-model' } })
+      : await ctx.agents.create({ sessionId, meta: { cwd }, agentOptions: { provider: 'qa-local', model: 'qa-model' } });
+    ctx.effect(() => () => extra.dispose());
     const run = async (kind, text) => {
       scenario = kind;
       try {
-        follow.agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] }));
-        await follow.agent.whenIdle();
+        extra.agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] }));
+        await extra.agent.whenIdle();
       } finally { scenario = 'normal'; }
-      await ctx.sessions.flush(follow.agent.session);
+      await ctx.sessions.flush(extra.agent.session);
     };
     if (!known) {
-      ctx.sessionTitle.rename(follow.agent.session, 'Smooth Stream follow');
-      await workspace.attachSession(followId);
-      await run('short', 'Short opening turn');
+      ctx.sessionTitle.rename(extra.agent.session, title);
+      await workspace.attachSession(sessionId);
+      await run(opening, 'Short opening turn');
     }
+    return run;
+  };
+  if (process.env.DSH_QA_FOLLOW === '1') {
+    const run = await extraSession('session-smooth-follow', 'Smooth Stream follow', 'short');
     ctx.webServer.register({ kind: 'exact', path: '/qa/long', handler: async (_req, res) => {
       await run('long', 'Long streamed reply');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    } });
+  }
+  if (process.env.DSH_QA_REVEAL === '1') {
+    const run = await extraSession('session-smooth-reveal', 'Smooth Stream reveal', 'reveal-ready');
+    for (const kind of ['single', 'list']) ctx.webServer.register({ kind: 'exact', path: `/qa/reveal-${kind}`, handler: async (_req, res) => {
+      await run(`reveal-${kind}`, `Wide table, ${kind}`);
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end('{}');
     } });

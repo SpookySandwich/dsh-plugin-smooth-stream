@@ -5,7 +5,7 @@
 [![npm](https://img.shields.io/npm/v/dsh-plugin-smooth-stream)](https://www.npmjs.com/package/dsh-plugin-smooth-stream)
 [![CI](https://github.com/SpookySandwich/dsh-plugin-smooth-stream/actions/workflows/ci.yml/badge.svg)](https://github.com/SpookySandwich/dsh-plugin-smooth-stream/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![dsh](https://img.shields.io/badge/dsh-0.2.3--alpha.2-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
+[![dsh](https://img.shields.io/badge/dsh-0.2.3--alpha.3-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
 [![deepseek1024](https://img.shields.io/badge/deepseek1024-%E5%B7%B2%E6%94%B6%E5%BD%95-4b8dff)](https://deepseek1024.com/plugins/SpookySandwich/dsh-smooth-stream)
 [![stars](https://img.shields.io/github/stars/SpookySandwich/dsh-plugin-smooth-stream?style=flat&label=stars)](https://github.com/SpookySandwich/dsh-plugin-smooth-stream/stargazers)
 
@@ -60,7 +60,9 @@ dsh plugin --profile web add dsh-plugin-smooth-stream
 
 ## 兼容性
 
-待发布：新增对官方 DSH `0.2.3-alpha.2` 的支持（该版本要求使用 Node.js `^24.22.3 || >=26.13.1`）。
+待发布：新增对官方 DSH `0.2.3-alpha.3` 的支持（该版本要求使用 Node.js `^24.22.3 || >=26.13.1`）。回复中的表格与原生保持一致：插件自带的表格样式只作用于备用 Markdown 渲染器，宿主渲染的表格不再多出外边距，单元格也不再顶端对齐；宽表格（四列及以上）与原生一样从消息栏延伸到对话区域右缘。拂过（Wipe）、晕开（Iris）、洇染（Soak）在入场结束后不再在内容块上残留裁切或遮罩，单批呈现的回复或列表中的宽表格不再被截断。已在 `0.2.3-alpha.3` Web 宿主上验证：回复经宿主基于 React 19 的 Markdown 渲染器呈现，子智能体对话与实验性侧栏对话（`/side`）中同样如此。实验性的按包样式隔离（`style`）可正常使用，脚本隔离（`script`）暂不支持。
+
+版本 `1.6.7`：新增对官方 DSH `0.2.3-alpha.2` 的支持（该版本要求使用 Node.js `^24.22.3 || >=26.13.1`）。
 
 版本 `1.6.6`：适配官方 dsh `0.2.3-alpha.1`（同时保留已有兼容范围）。修复 `1.6.4` 与 `1.6.5` 在默认设置下于 `0.2.2-rc.5` 和 `0.2.3-alpha.1` 上流式平滑滚动跟随会脱离底部的问题：不再修改宿主对话滚动容器的 `scroll-behavior`，改由 `useGrowthGlide` 在流式输出期间平滑展开每批新增内容的高度，使宿主原生跟随始终贴合底部；在 `resolveSmoothFilePath` 中对齐 `0.2.3-alpha.1` 的会话目录解析回退顺序（依次读取实时 `workingDirectory` 投影、会话列表投影与初始 `cwd`），确保切换工作树后文件点击与右键菜单指向正确路径。（注：npm 上已发布的 `@deepseek-ai/dsh@0.2.3-alpha.1` 因上游尚未重新发布配套的 `@deepseek-ai/cordis-plugin-loader` 与 `@deepseek-ai/cordis-plugin-include` 而无法直接启动，需待 DeepSeek 重新发布这两个依赖包或使用源码标签构建。）
 
@@ -80,11 +82,11 @@ dsh plugin --profile web add dsh-plugin-smooth-stream
 
 版本 `1.2.0`：更新客户端渲染服务依赖与已验证的 DSH 版本范围；现有渲染行为通过新版宿主验证。
 
-声明兼容范围为 `>=0.2.0-rc.2 <0.3.0-0 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-rc.1 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.1 || 0.2.3-alpha.2`；官方 dsh `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5`、`0.2.2-rc.1`、`0.2.2-rc.3`、`0.2.2-rc.4`、`0.2.2-rc.5`、`0.2.3-alpha.1` 与 `0.2.3-alpha.2` 满足该范围。旧版 DSH 请保留上一插件版本。[验证记录](.github/reviews/dsh-0.2.2-rc.1.md)。
+声明兼容范围为 `>=0.2.0-rc.2 <0.3.0-0 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-rc.1 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.1 || 0.2.3-alpha.2 || 0.2.3-alpha.3`；官方 dsh `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5`、`0.2.2-rc.1`、`0.2.2-rc.3`、`0.2.2-rc.4`、`0.2.2-rc.5`、`0.2.3-alpha.1`、`0.2.3-alpha.2` 与 `0.2.3-alpha.3` 满足该范围。旧版 DSH 请保留上一插件版本。[验证记录](.github/reviews/dsh-0.2.2-rc.1.md)。
 
 可从 [GitHub 最新 Release](https://github.com/SpookySandwich/dsh-plugin-smooth-stream/releases/latest) 下载 `.tgz` 发布包，然后执行 `dsh plugin --profile desktop add <下载的发布包路径.tgz>`（将占位符替换为实际路径）。
 
-当前兼容目标为 DSH `0.2.3-alpha.2`。运行 `npm ci`、`npm test` 和 `npm run check:package` 可验证构建及发布包。更新后请重启 DSH。
+当前兼容目标为 DSH `0.2.3-alpha.3`。运行 `npm ci`、`npm test` 和 `npm run check:package` 可验证构建及发布包。更新后请重启 DSH。
 
 
 - 使用宿主的客户端服务、Markdown 和图片接口；自动化测试覆盖加载与组件渲染。

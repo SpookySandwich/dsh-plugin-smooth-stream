@@ -516,15 +516,24 @@ const CSS = [
   '.dss-strong{font-weight:600}',
   '.dss-em{font-style:italic}',
   '.dss-image{max-width:100%;border-radius:8px}',
-  '.dss-mdwrap table{border-collapse:collapse;width:100%;margin:8px 0 16px}',
-  '.dss-mdwrap th,.dss-mdwrap td{border-bottom:1px solid var(--dsw-alias-border-l1,rgba(255,255,255,.12));padding:10px 16px 10px 0;text-align:left;vertical-align:top}',
-  '.dss-mdwrap th{font-weight:600}',
+  // Only the local Markdown fallback needs table styles; the host renderer's
+  // tables keep their own margins, widths and cell alignment.
+  '.dss-fallback table{border-collapse:collapse;width:100%;margin:8px 0 16px}',
+  '.dss-fallback th,.dss-fallback td{border-bottom:1px solid var(--dsw-alias-border-l1,rgba(255,255,255,.12));padding:10px 16px 10px 0;text-align:left;vertical-align:top}',
+  '.dss-fallback th{font-weight:600}',
+  // Match the host assistant body: a wide table (the renderer's md-table-wide
+  // hook) starts at the message column and extends right to the transcript edge.
+  '.dss-body .md-table-wide{--dsh-table-spare:max(0px,calc((100cqw - var(--dsh-chat-content-width)) / 2));width:calc(100% + var(--dsh-table-spare));max-width:none}',
+  '.dss-body .md-table-wide>table{position:relative;z-index:1}',
   '@keyframes dss-fade{from{opacity:0;filter:blur(2px);transform:translateY(3px)}to{opacity:1;filter:none;transform:none}}',
   // Entrance variants. The base fade carries timing from the settings-driven
   // custom property; each variant owns its curve, rhythm and gesture. Rise and
   // dissolve are deliberately plain; the rest layer several properties on
-  // offset schedules so each is identifiable at a glance.
-  '.dss-fresh{animation:dss-fade var(--dss-fade-ms,520ms) ease-out both}',
+  // offset schedules so each is identifiable at a glance. A backwards fill
+  // holds the first frame through a cascade delay, and once an entrance ends
+  // nothing of it remains: a clip or mask must not outlive it and cut content
+  // that overflows the block, such as the host's wide tables.
+  '.dss-fresh{animation:dss-fade var(--dss-fade-ms,520ms) ease-out backwards}',
 
   // rise — one clear upward glide on an expressive ease-out.
   '.dss-root[data-reveal=rise] .dss-fresh{animation-name:dss-rise;animation-timing-function:cubic-bezier(.16,1,.3,1)}',
@@ -554,13 +563,13 @@ const CSS = [
 
   // iris — a soft-edged radial bloom opening from the reading corner; masked
   // rather than clipped, so the frontier is a gradient, not a line.
-  '.dss-root[data-reveal=iris] .dss-fresh{animation-name:dss-iris;animation-duration:var(--dss-fade-ms,520ms);-webkit-mask-image:radial-gradient(circle at 10% 8%,#000 55%,transparent 98%);mask-image:radial-gradient(circle at 10% 8%,#000 55%,transparent 98%);-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}',
-  '@keyframes dss-iris{from{opacity:.15;-webkit-mask-size:12% 12%;mask-size:12% 12%}to{opacity:1;-webkit-mask-size:480% 480%;mask-size:480% 480%}}',
+  '.dss-root[data-reveal=iris] .dss-fresh{animation-name:dss-iris;animation-duration:var(--dss-fade-ms,520ms);-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}',
+  '@keyframes dss-iris{from{opacity:.15;-webkit-mask-image:radial-gradient(circle at 10% 8%,#000 55%,transparent 98%);mask-image:radial-gradient(circle at 10% 8%,#000 55%,transparent 98%);-webkit-mask-size:12% 12%;mask-size:12% 12%}to{opacity:1;-webkit-mask-image:radial-gradient(circle at 10% 8%,#000 55%,transparent 98%);mask-image:radial-gradient(circle at 10% 8%,#000 55%,transparent 98%);-webkit-mask-size:480% 480%;mask-size:480% 480%}}',
 
   // soak — an ink front with a defined edge sweeping downward; the slowest
   // rhythm in the set.
-  '.dss-root[data-reveal=soak] .dss-fresh{animation-name:dss-soak;animation-duration:var(--dss-fade-ms,520ms);animation-timing-function:cubic-bezier(.4,0,.2,1);-webkit-mask-image:linear-gradient(180deg,#000 62%,rgba(0,0,0,.35) 74%,transparent 86%);mask-image:linear-gradient(180deg,#000 62%,rgba(0,0,0,.35) 74%,transparent 86%);-webkit-mask-size:100% 300%;mask-size:100% 300%}',
-  '@keyframes dss-soak{from{opacity:.25;-webkit-mask-position:0 100%;mask-position:0 100%}to{opacity:1;-webkit-mask-position:0 0;mask-position:0 0}}',
+  '.dss-root[data-reveal=soak] .dss-fresh{animation-name:dss-soak;animation-duration:var(--dss-fade-ms,520ms);animation-timing-function:cubic-bezier(.4,0,.2,1);-webkit-mask-size:100% 300%;mask-size:100% 300%}',
+  '@keyframes dss-soak{from{opacity:.25;-webkit-mask-image:linear-gradient(180deg,#000 62%,rgba(0,0,0,.35) 74%,transparent 86%);mask-image:linear-gradient(180deg,#000 62%,rgba(0,0,0,.35) 74%,transparent 86%);-webkit-mask-position:0 100%;mask-position:0 100%}to{opacity:1;-webkit-mask-image:linear-gradient(180deg,#000 62%,rgba(0,0,0,.35) 74%,transparent 86%);mask-image:linear-gradient(180deg,#000 62%,rgba(0,0,0,.35) 74%,transparent 86%);-webkit-mask-position:0 0;mask-position:0 0}}',
 
   '[data-dss-gliding]{overflow-y:clip;transition:height ' + GLIDE_MS + 'ms cubic-bezier(.2,.6,.3,1)}',
   '[data-dss-gliding]>*{flex-shrink:0}',
@@ -736,7 +745,7 @@ function FallbackMarkdown(props) {
     }
     out.push(React.createElement('p', { key: out.length }, inlineMarkdown(buf.join(' '))));
   }
-  return React.createElement('div', null, out);
+  return React.createElement('div', { className: 'dss-fallback' }, out);
 }
 
 function SvgIcon(size, viewBox, paths) {
