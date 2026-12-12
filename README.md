@@ -6,7 +6,7 @@
 
 *左侧为 DSH 默认效果，右侧为 Smooth Stream。*
 
-![左侧是 DSH，右侧是 Smooth Stream](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/demo.gif?raw=1)
+![左侧是 DSH，右侧是 Smooth Stream](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/3b4f66e55905759b29ba1bd0b687e1edb9cc2862/assets/demo.gif)
 
 ## 安装
 

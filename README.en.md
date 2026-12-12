@@ -6,7 +6,7 @@ Read [DSH](https://github.com/deepseek-ai/deepseek-harness) replies a paragraph 
 
 *DSH on the left, Smooth Stream on the right.*
 
-![DSH on the left, Smooth Stream on the right](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/demo.gif?raw=1)
+![DSH on the left, Smooth Stream on the right](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/3b4f66e55905759b29ba1bd0b687e1edb9cc2862/assets/demo.gif)
 
 ## Install
 
