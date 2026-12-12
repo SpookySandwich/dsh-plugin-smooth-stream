@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-smooth-stream",
   "version": "1.6.8",
-  "description": "DeepSeek Harness plugin: paragraph-batched streaming reveals with 8 designed animations, smooth scroll-follow and a settings panel.",
+  "description": "Read DeepSeek Harness replies a few paragraphs at a time. Choose how the text appears and how the page scrolls.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
