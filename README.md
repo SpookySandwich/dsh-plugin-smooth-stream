@@ -4,7 +4,9 @@
 
 [DSH](https://github.com/deepseek-ai/deepseek-harness) 的回复一段段显示。往上翻时暂停跟随，滚回底部继续。
 
-![左边是 DSH 默认效果，右边是 Smooth Stream](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/demo-zh.gif)
+*左侧为 DSH 默认效果，右侧为 Smooth Stream。*
+
+![左侧是 DSH，右侧是 Smooth Stream](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/demo.gif?raw=1)
 
 ## 安装
 
@@ -15,3 +17,13 @@ dsh plugin --profile web add dsh-plugin-smooth-stream
 桌面版把 `web` 换成 `desktop`。安装后重启 DSH。
 
 在 **设置 → Smooth Stream** 里预览 8 种动画。想早点看到第一段，就把 **分批大小** 调小。
+
+| 淡入 Fade | 上升 Rise |
+|---|---|
+| ![fade](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/variants/fade.gif) | ![rise](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/variants/rise.gif) |
+| **浮现 Dissolve** | **拂过 Wipe** |
+| ![dissolve](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/variants/dissolve.gif) | ![wipe](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/variants/wipe.gif) |
+| **聚焦 Focus** | **映亮 Glow** |
+| ![focus](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/variants/focus.gif) | ![glow](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/variants/glow.gif) |
+| **晕开 Iris** | **洇染 Soak** |
+| ![iris](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/variants/iris.gif) | ![soak](https://raw.githubusercontent.com/SpookySandwich/dsh-plugin-smooth-stream/main/assets/variants/soak.gif) |
