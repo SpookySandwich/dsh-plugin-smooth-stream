@@ -381,6 +381,7 @@ try {
         }
         if (process.env.DSH_QA_ARTIFACTS) await page.screenshot({ path: join(process.env.DSH_QA_ARTIFACTS, `reveal-${version}.png`) });
         await openReveal({ enabled: false });
+        if (process.env.DSH_QA_ARTIFACTS) await page.screenshot({ path: join(process.env.DSH_QA_ARTIFACTS, `reveal-${version}-native.png`) });
         assert.deepEqual(await revealTables(), live, 'Revealed wide tables match native');
         await page.evaluate(([key, stored]) => stored === null ? localStorage.removeItem(key) : localStorage.setItem(key, stored), [key, stored]);
         await page.reload();
