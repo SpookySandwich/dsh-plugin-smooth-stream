@@ -279,6 +279,52 @@ try {
       console.log(`${version} ${phase}: live reduced-motion samples: ${live.fresh} reveal nodes without animation or glide passed`);
       assert.deepEqual(errors, []);
       console.log(`${version} ${phase}: offline live stream completed without duplicate blocks or browser errors`);
+      // Enable on official profiles that expose the native Bash tool.
+      if (process.env.DSH_QA_BASH === '1') {
+        assert.equal((await page.request.get(`${origin}/qa/bash`)).status(), 200);
+        await page.getByText('Smooth Stream Bash', { exact: true }).first().click();
+        await page.locator('.dss-body').getByText('SMOOTH_QA_FOLLOW_READY', { exact: true }).waitFor();
+        const headingText = 'SMOOTH_QA_BASH_REPLY';
+        const doneText = 'SMOOTH_QA_BASH_DONE';
+        const reply = page.locator('[data-chat-group-part="response"] .dss-body');
+        const heading = reply.getByRole('heading', { name: headingText, exact: true });
+        const done = reply.getByText(doneText, { exact: true });
+        if (phase === 'fresh') {
+          const [response] = await Promise.all([
+            page.request.post(`${origin}/qa/bash`, { timeout: 60000 }),
+            (async () => {
+              await heading.waitFor();
+              assert.equal(await done.count(), 0, 'Observe the Smooth Stream reply before its final chunk');
+              assert.equal((await page.request.post(`${origin}/qa/bash/observed`)).status(), 204);
+            })(),
+          ]);
+          assert.equal(response.status(), 200);
+        }
+        await heading.waitFor();
+        await done.waitFor();
+        await expandReasoning();
+        const commands = page.locator('button[data-process-activity="commands"][aria-expanded="false"]');
+        if (await commands.count()) await commands.click();
+        const bash = page.locator('[data-variant="bash"]');
+        assert.equal(await bash.count(), 1);
+        assert.equal(await bash.getAttribute('data-state'), 'ok');
+        const collapsed = bash.locator('[data-disclosure-row][aria-expanded="false"]');
+        if (await collapsed.count()) await collapsed.click();
+        const output = bash.locator('[data-terminal]').getByText('SMOOTH_QA_BASH_STDOUT', { exact: true });
+        await output.waitFor();
+        assert.equal(await output.count(), 1);
+        assert.equal(await page.locator('.dss-body [data-variant="bash"]').count(), 0);
+        // DSH puts the tool row and the reply in separate flow items for the same turn.
+        const turnId = await bash.evaluate(el => el.closest('[data-chat-turn]')?.getAttribute('data-chat-turn'));
+        assert.match(turnId ?? '', /^\d+$/);
+        const turn = page.locator(`[data-conversation-scroll] [data-chat-turn="${turnId}"]`);
+        assert.equal(await turn.getByText(headingText, { exact: true }).count(), 1, 'Bash turn has one reply heading');
+        assert.equal(await turn.getByText(doneText, { exact: true }).count(), 1, 'Bash turn has one final reply marker');
+        if (process.env.DSH_QA_ARTIFACTS) await page.screenshot({ path: join(process.env.DSH_QA_ARTIFACTS, `bash-${version}-${phase}.png`), fullPage: true });
+        assert.deepEqual(errors, []);
+        console.log(`${version} ${phase}: native Bash terminal output and the following Smooth Stream reply passed`);
+        await showAcceptance();
+      }
       if (process.env.DSH_QA_FOLLOW === '1' && phase === 'fresh') {
         await page.getByText('Smooth Stream follow', { exact: true }).first().click();
         await page.getByText('SMOOTH_QA_FOLLOW_READY', { exact: true }).waitFor();

@@ -9,7 +9,8 @@ assert.match(process.env.DSH_HOME ?? '', /smooth-stream-dsh-qa-/);
 const require = createRequire(join(process.env.DSH_QA_MODULES, 'package.json'));
 const { LlmAdapter, createUserMessage } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-let image, scenario = 'normal', cancelForQA;
+const bashCallId = 'smooth-qa-bash';
+let image, scenario = 'normal', cancelForQA, bashReplyObserved;
 const revealTable = indent => ['| Provider | Context | Input | Output | Region | Notes |', '| --- | --- | --- | --- | --- | --- |',
   '| alpha-east-cloud | 128k tokens | $0.27 per 1M | $1.10 per 1M | us-east-2 | cache hits are billed cheaper |',
   '| beta-west-cloud | 64k tokens | $0.14 per 1M | $0.28 per 1M | eu-west-1 | batch jobs get a fifty percent discount |'].map(line => indent + line).join('\n');
@@ -30,6 +31,33 @@ class LocalReply extends LlmAdapter {
     if (scenario === 'short') {
       yield { type: 'text-delta', index: 0, text: 'SMOOTH_QA_FOLLOW_READY' };
       yield { type: 'finish', reason: { kind: 'stop' } };
+      return;
+    }
+    if (scenario === 'bash') {
+      const result = options.messages.find(message => message.role === 'tool' && message.toolCallId === bashCallId);
+      if (result) {
+        assert.ok(!result.isError, JSON.stringify(result.content));
+        assert.equal(result.content[0]?.text?.trim(), 'SMOOTH_QA_BASH_STDOUT');
+        // Cross the default batch size before the final chunk arrives.
+        yield { type: 'text-delta', index: 0, text: '# SMOOTH_QA_BASH_REPLY\n\n'
+          + 'Bash printed the expected line in the workspace. The command finished successfully, and the expanded terminal card shows its output. '
+          + 'Smooth Stream renders this reply below the card. The conversation keeps both the tool result and the assistant reply in order, so they can be read again when the session is reopened.\n\n'
+          + 'The Bash row can be expanded to see the command, working directory, and the output it printed. The last line of this reply arrives separately so the browser can observe the first paragraphs while the turn is still streaming.\n\n' };
+        const observation = bashReplyObserved;
+        const timeout = setTimeout(() => observation.reject(new Error('Browser did not acknowledge the Bash reply')), 45000);
+        try {
+          await observation.promise;
+        } finally { clearTimeout(timeout); }
+        yield { type: 'text-delta', index: 0, text: 'SMOOTH_QA_BASH_DONE' };
+        yield { type: 'finish', reason: { kind: 'stop' } };
+      } else {
+        // Split the marker so its presence in the terminal proves stdout was rendered.
+        const args = JSON.stringify({ command: "printf '%s%s\\n' SMOOTH_QA_BASH_ STDOUT" });
+        yield { type: 'block-start', index: 0, blockType: 'tool-call' };
+        yield { type: 'tool-call-delta', index: 0, id: bashCallId, name: 'bash', argumentsDelta: args };
+        yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: bashCallId, name: 'bash', arguments: args } };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+      }
       return;
     }
     if (scenario === 'long') {
@@ -94,7 +122,9 @@ class LocalReply extends LlmAdapter {
     yield { type: 'finish', reason: { kind: 'stop' } };
   }
 }
-export const inject = ['llm', 'agents', 'sessions', 'sessionQuery', 'sessionTitle', 'workspaceRegistry', 'webServer', 'attachments'];
+const bash = process.env.DSH_QA_BASH === '1';
+export const inject = ['llm', 'agents', 'sessions', 'sessionQuery', 'sessionTitle', 'workspaceRegistry', 'webServer', 'attachments',
+  ...(bash ? ['agentPresets'] : [])];
 export async function apply(ctx) {
   ctx.llm.registerAdapter(['qa-local'], new LocalReply());
   if (process.env.DSH_QA_IMAGES === '1') {
@@ -137,11 +167,13 @@ export async function apply(ctx) {
     await reply();
   }
   // A further session in the workspace, opened by one short turn; run() streams a scenario into it.
-  const extraSession = async (sessionId, title, opening) => {
+  const extraSession = async (sessionId, title, opening, agentPreset) => {
     const known = (await ctx.sessionQuery.listSessions()).some(record => record.header.id === sessionId);
+    const agentOptions = { provider: 'qa-local', model: 'qa-model' };
+    const setup = agentPreset ? async agentCtx => { await ctx.agentPresets.mount(agentCtx, agentPreset); } : undefined;
     const extra = known
-      ? await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions: { provider: 'qa-local', model: 'qa-model' } })
-      : await ctx.agents.create({ sessionId, meta: { cwd }, agentOptions: { provider: 'qa-local', model: 'qa-model' } });
+      ? await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions, setup })
+      : await ctx.agents.create({ sessionId, meta: { cwd, agentPreset }, agentOptions, setup });
     ctx.effect(() => () => extra.dispose());
     const run = async (kind, text) => {
       scenario = kind;
@@ -164,6 +196,34 @@ export async function apply(ctx) {
       await run('long', 'Long streamed reply');
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end('{}');
+    } });
+  }
+  if (bash) {
+    let session;
+    ctx.webServer.register({ kind: 'exact', path: '/qa/bash', handler: async (req, res) => {
+      // Mount the official preset after profile startup has settled.
+      session ??= extraSession('session-smooth-bash', 'Smooth Stream Bash', 'short', 'cordis');
+      const run = await session;
+      if (req.method === 'POST') {
+        if (bashReplyObserved) {
+          res.writeHead(409).end();
+          return;
+        }
+        bashReplyObserved = Promise.withResolvers();
+        try {
+          await run('bash', 'Run a Bash command with no description');
+        } finally { bashReplyObserved = undefined; }
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    } });
+    ctx.webServer.register({ kind: 'exact', path: '/qa/bash/observed', handler: (req, res) => {
+      if (req.method !== 'POST' || !bashReplyObserved) {
+        res.writeHead(409).end();
+        return;
+      }
+      bashReplyObserved.resolve();
+      res.writeHead(204).end();
     } });
   }
   if (process.env.DSH_QA_REVEAL === '1') {
