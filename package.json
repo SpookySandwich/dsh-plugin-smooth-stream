@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-smooth-stream",
-  "version": "1.6.10",
+  "version": "1.6.11",
   "description": "Read DeepSeek Harness replies a few paragraphs at a time. Choose how the text appears and how the page scrolls.",
   "type": "module",
   "main": "lib/index.js",
