@@ -292,7 +292,7 @@ try {
       console.log(`${version} ${phase}: live reduced-motion samples: ${live.fresh} reveal nodes without animation or glide passed`);
       assert.deepEqual(errors, []);
       console.log(`${version} ${phase}: offline live stream completed without duplicate blocks or browser errors`);
-      // Enable on official profiles that expose the native Bash tool.
+      // The native shell card uses the Bash variant for both Bash and PowerShell.
       if (process.env.DSH_QA_BASH === '1') {
         assert.equal((await page.request.get(`${origin}/qa/bash`)).status(), 200);
         await page.getByText('Smooth Stream Bash', { exact: true }).first().click();
@@ -316,26 +316,33 @@ try {
         await heading.waitFor();
         await done.waitFor();
         await expandReasoning();
-        const commands = page.locator('button[data-process-activity="commands"][aria-expanded="false"]');
-        if (await commands.count()) await commands.click();
-        const bash = page.locator('[data-variant="bash"]');
-        assert.equal(await bash.count(), 1);
-        assert.equal(await bash.getAttribute('data-state'), 'ok');
-        const collapsed = bash.locator('[data-disclosure-row][aria-expanded="false"]');
-        if (await collapsed.count()) await collapsed.click();
-        const output = bash.locator('[data-terminal]').getByText('SMOOTH_QA_BASH_STDOUT', { exact: true });
-        await output.waitFor();
-        assert.equal(await output.count(), 1);
-        assert.equal(await page.locator('.dss-body [data-variant="bash"]').count(), 0);
+        const shellProcess = page.locator('button:is([data-process-activity="commands"], [data-process-activity="code"])[aria-expanded="false"]');
+        if (await shellProcess.count()) await shellProcess.click();
+        const program = page.locator('[data-program-call="run_code"]');
+        if (version === '0.4.1-alpha.1') await program.waitFor();
+        const agentMode = await program.count() > 0;
+        const command = agentMode ? program : page.locator('[data-variant="bash"]');
+        assert.equal(await command.count(), 1);
+        assert.equal(await command.getAttribute('data-state'), 'ok');
+        if (agentMode) {
+          await command.getByText('QA native shell', { exact: true }).waitFor();
+        } else {
+          const collapsed = command.locator('[data-disclosure-row][aria-expanded="false"]');
+          if (await collapsed.count()) await collapsed.click();
+          const output = command.locator('[data-terminal]').getByText('SMOOTH_QA_BASH_STDOUT', { exact: true });
+          await output.waitFor();
+          assert.equal(await output.count(), 1);
+        }
+        assert.equal(await reply.locator('[data-program-call="run_code"], [data-variant="bash"]').count(), 0);
         // DSH puts the tool row and the reply in separate flow items for the same turn.
-        const turnId = await bash.evaluate(el => el.closest('[data-chat-turn]')?.getAttribute('data-chat-turn'));
+        const turnId = await command.evaluate(el => el.closest('[data-chat-turn]')?.getAttribute('data-chat-turn'));
         assert.match(turnId ?? '', /^\d+$/);
         const turn = page.locator(`[data-conversation-scroll] [data-chat-turn="${turnId}"]`);
         assert.equal(await turn.getByText(headingText, { exact: true }).count(), 1, 'Bash turn has one reply heading');
         assert.equal(await turn.getByText(doneText, { exact: true }).count(), 1, 'Bash turn has one final reply marker');
         if (process.env.DSH_QA_ARTIFACTS) await page.screenshot({ path: join(process.env.DSH_QA_ARTIFACTS, `bash-${version}-${phase}.png`), fullPage: true });
         assert.deepEqual(errors, []);
-        console.log(`${version} ${phase}: native Bash terminal output and the following Smooth Stream reply passed`);
+        console.log(`${version} ${phase}: native shell output and the following Smooth Stream reply passed`);
         await showAcceptance();
       }
       if (process.env.DSH_QA_FOLLOW === '1' && phase === 'fresh') {
@@ -406,10 +413,12 @@ try {
         // a wide table that extends past its block, which no longer scrolls.
         const key = 'dsh-plugin-smooth-stream:settings';
         const stored = await page.evaluate(key => localStorage.getItem(key), key);
+        const revealReady = replies.getByText('SMOOTH_QA_REVEAL_READY', { exact: true }).first();
+        await openSession('Smooth Stream reveal', revealReady);
         const openReveal = async value => {
           await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [key, value]);
           await page.reload();
-          await openSession('Smooth Stream reveal', replies.getByText('SMOOTH_QA_REVEAL_READY', { exact: true }).first());
+          await revealReady.waitFor({ timeout: 60000 });
         };
         const revealTables = () => page.locator('[data-chat-group-part="response"]').filter({ hasText: 'SMOOTH_QA_REVEAL_DONE' })
           .evaluateAll(replies => replies.map(reply => [...reply.querySelectorAll('.md-table-wide')].map(wrap => {
@@ -443,6 +452,7 @@ try {
         assert.deepEqual(await revealTables(), live, 'Revealed wide tables match native');
         await page.evaluate(([key, stored]) => stored === null ? localStorage.removeItem(key) : localStorage.setItem(key, stored), [key, stored]);
         await page.reload();
+        await revealReady.waitFor({ timeout: 60000 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         assert.deepEqual(errors, []);
         console.log(`${version}: wide tables revealed live by Wipe, Iris and Soak (one batch, and in a list) are not clipped and match native`);
@@ -557,13 +567,24 @@ try {
           assert.equal(await page.locator('[data-chat-group-part="response"] .dss-dr-row').count(), 0);
           assert.equal((await response).status(), 200);
         }
+        const checkFailure = async () => {
+          const diagnostic = page.getByText(/SMOOTH_QA_EXPECTED_FAILURE/).first();
+          await diagnostic.waitFor({ state: 'attached' });
+          const disclosure = await diagnostic.evaluate(el => el.closest('[hidden]')?.id);
+          if (disclosure) {
+            const toggle = page.locator(`button[aria-controls=${JSON.stringify(disclosure)}]`);
+            assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+            await toggle.click();
+          }
+          await diagnostic.waitFor({ state: 'visible' });
+        };
         assert.ok(await page.locator('.dss-stopped').count() >= 1);
-        await page.getByText(/SMOOTH_QA_EXPECTED_FAILURE/).first().waitFor();
+        await checkFailure();
         await page.reload();
         await page.locator('.dss-body').getByText('SMOOTH_QA_interrupted_PARTIAL', { exact: true }).waitFor();
         // The host retains cancelled partial messages, but discards an
         // uncommitted failed attempt and renders its own failure card.
-        await page.getByText(/SMOOTH_QA_EXPECTED_FAILURE/).first().waitFor();
+        await checkFailure();
         assert.equal(await page.locator('.dss-body').getByText('SMOOTH_QA_error_PARTIAL', { exact: true }).count(), 0);
         if (process.env.DSH_QA_ARTIFACTS) await page.screenshot({ path: join(process.env.DSH_QA_ARTIFACTS, `edge-cases-${version}.png`), fullPage: true });
         assert.deepEqual(errors, []);

@@ -10,6 +10,7 @@ const require = createRequire(join(process.env.DSH_QA_MODULES, 'package.json'));
 const { LlmAdapter, createUserMessage } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const bashCallId = 'smooth-qa-bash';
+const shellTool = process.platform === 'win32' ? 'pwsh' : 'bash';
 let image, scenario = 'normal', cancelForQA, bashReplyObserved;
 const revealTable = indent => ['| Provider | Context | Input | Output | Region | Notes |', '| --- | --- | --- | --- | --- | --- |',
   '| alpha-east-cloud | 128k tokens | $0.27 per 1M | $1.10 per 1M | us-east-2 | cache hits are billed cheaper |',
@@ -33,11 +34,13 @@ class LocalReply extends LlmAdapter {
       yield { type: 'finish', reason: { kind: 'stop' } };
       return;
     }
-    if (scenario === 'bash') {
+    if (scenario === 'bash' || scenario === 'agent-shell') {
+      const agentMode = scenario === 'agent-shell';
       const result = options.messages.find(message => message.role === 'tool' && message.toolCallId === bashCallId);
       if (result) {
         assert.ok(!result.isError, JSON.stringify(result.content));
-        assert.equal(result.content[0]?.text?.trim(), 'SMOOTH_QA_BASH_STDOUT');
+        if (agentMode) assert.match(JSON.stringify(result.content), /SMOOTH_QA_BASH_STDOUT/);
+        else assert.equal(result.content[0]?.text?.trim(), 'SMOOTH_QA_BASH_STDOUT');
         // Cross the default batch size before the final chunk arrives.
         yield { type: 'text-delta', index: 0, text: '# SMOOTH_QA_BASH_REPLY\n\n'
           + 'Bash printed the expected line in the workspace. The command finished successfully, and the expanded terminal card shows its output. '
@@ -52,10 +55,15 @@ class LocalReply extends LlmAdapter {
         yield { type: 'finish', reason: { kind: 'stop' } };
       } else {
         // Split the marker so its presence in the terminal proves stdout was rendered.
-        const args = JSON.stringify({ command: "printf '%s%s\\n' SMOOTH_QA_BASH_ STDOUT" });
+        const command = shellTool === 'pwsh' ? "Write-Output ('SMOOTH_QA_BASH_' + 'STDOUT')" : "printf '%s%s\\n' SMOOTH_QA_BASH_ STDOUT";
+        const name = agentMode ? 'run_code' : shellTool;
+        const args = JSON.stringify(agentMode ? {
+          code: `inspect(await tools.${shellTool}({ command: ${JSON.stringify(command)} }))`,
+          description: 'QA native shell',
+        } : { command });
         yield { type: 'block-start', index: 0, blockType: 'tool-call' };
-        yield { type: 'tool-call-delta', index: 0, id: bashCallId, name: 'bash', argumentsDelta: args };
-        yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: bashCallId, name: 'bash', arguments: args } };
+        yield { type: 'tool-call-delta', index: 0, id: bashCallId, name, argumentsDelta: args };
+        yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: bashCallId, name, arguments: args } };
         yield { type: 'finish', reason: { kind: 'tool-calls' } };
       }
       return;
@@ -201,8 +209,11 @@ export async function apply(ctx) {
   if (bash) {
     let session;
     ctx.webServer.register({ kind: 'exact', path: '/qa/bash', handler: async (req, res) => {
-      // Mount the official preset after profile startup has settled.
-      session ??= extraSession('session-smooth-bash', 'Smooth Stream Bash', 'short', 'cordis');
+      // Mount the default Agent Mode preset when the host offers it. Older
+      // hosts exercise the same shell and reply through the Legacy tool.
+      const defaultPreset = ctx.agentPresets.defaultId;
+      const agentMode = defaultPreset === 'ptc';
+      session ??= extraSession('session-smooth-bash', 'Smooth Stream Bash', 'short', agentMode ? defaultPreset : 'cordis');
       const run = await session;
       if (req.method === 'POST') {
         if (bashReplyObserved) {
@@ -211,7 +222,7 @@ export async function apply(ctx) {
         }
         bashReplyObserved = Promise.withResolvers();
         try {
-          await run('bash', 'Run a Bash command with no description');
+          await run(agentMode ? 'agent-shell' : 'bash', `Run a ${shellTool === 'pwsh' ? 'PowerShell' : 'Bash'} command with no description`);
         } finally { bashReplyObserved = undefined; }
       }
       res.writeHead(200, { 'content-type': 'application/json' });

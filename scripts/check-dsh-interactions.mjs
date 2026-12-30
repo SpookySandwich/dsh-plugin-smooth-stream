@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // Exercise real pointer selections and host-owned actions. No injected DOM
@@ -98,6 +98,13 @@ export async function checkInteractions(page, artifacts, label, reasoningText = 
   results.preview = true;
   if (artifacts) await page.screenshot({ path: join(artifacts, `${label}-file-preview.png`) });
   results.warmMenu = await observeMenu('warm');
+  await file.click({ button: 'right' });
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('menu').getByRole('menuitem', { name: /^(Download|下载)$/ }).click(),
+  ]);
+  assert.equal(download.suggestedFilename(), 'smooth-qa.txt');
+  assert.equal(await readFile(await download.path(), 'utf8'), 'SMOOTH_QA_FILE_CONTENT\n');
   await page.getByRole('button', { name: /^(Close|关闭)$/ }).click();
   await preview.waitFor({ state: 'hidden' });
   if (artifacts) {
@@ -113,5 +120,5 @@ export async function checkInteractions(page, artifacts, label, reasoningText = 
     if (menu.pathActions) assert.ok(menu.items >= 5, 'Resolved provider supplies opening and path actions');
   }
   assert.ok(results.preview, 'Inline file left-click opens the host preview');
-  console.log(`${label}: reply/reasoning Quote, file context menu and left-click preview passed (cold/warm menu items ${results.coldMenu.items}/${results.warmMenu.items})`);
+  console.log(`${label}: reply/reasoning Quote, file preview and native download passed (cold/warm menu items ${results.coldMenu.items}/${results.warmMenu.items})`);
 }
