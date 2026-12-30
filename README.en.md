@@ -16,6 +16,10 @@ dsh plugin --profile web add dsh-plugin-smooth-stream
 
 For DSH Desktop, replace `web` with `desktop`. Restart DSH after installation.
 
+Support for DSH `0.4.0-rc.1` was added after Smooth Stream `1.6.11`. Compatibility was also verified on DSH `0.3.0-rc.5`, with a rendering and table smoke test on `0.2.0-rc.2`.
+
+On DSH `0.4.0-rc.1`, quoting a completed reply or reasoning preserves Markdown formatting. Drag across a reasoning summary to select its text. File previews and downloads use the current session’s execution host.
+
 Preview all eight animations in **Settings → Smooth Stream**. Lower **Batch size** to see the first paragraph sooner.
 
 | Fade | Rise |

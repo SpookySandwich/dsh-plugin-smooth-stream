@@ -16,6 +16,10 @@ dsh plugin --profile web add dsh-plugin-smooth-stream
 
 桌面版把 `web` 换成 `desktop`。安装后重启 DSH。
 
+Smooth Stream 在 `1.6.11` 之后加入了对 DSH `0.4.0-rc.1` 的支持。兼容性也在 DSH `0.3.0-rc.5` 上进行了验证，并在 `0.2.0-rc.2` 上检查了基本渲染和表格显示。
+
+在 DSH `0.4.0-rc.1` 中，引用已完成的回复或思考内容时会保留 Markdown 格式。拖动可选中思考摘要中的文字，文件预览和下载会使用当前会话的执行主机。
+
 在 **设置 → Smooth Stream** 里预览 8 种动画。想早点看到第一段，就把 **分批大小** 调小。
 
 | 淡入 Fade | 上升 Rise |

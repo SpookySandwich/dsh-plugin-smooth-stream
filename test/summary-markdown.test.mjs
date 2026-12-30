@@ -23,6 +23,9 @@ function setupHarness(t) {
     globalThis.document = saved.document;
     globalThis.IS_REACT_ACT_ENVIRONMENT = saved.act;
   });
+  // Paced reveals run on browser intervals; tests fire them by hand.
+  dom.window.setInterval = fn => { ticks.add(fn); return fn; };
+  dom.window.clearInterval = fn => { ticks.delete(fn); };
   let plugin, View;
   dom.window.__ModuleLoader__ = { load({ factory }) { plugin = factory(name => name === 'react' ? React : {}); } };
   runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), {
@@ -34,7 +37,6 @@ function setupHarness(t) {
       register(meta, component) { if (meta.key === 'assistant-step') View = component; return () => {}; },
     } : undefined,
     effect(fn) { cleanups.push(fn()); },
-    interval(fn) { ticks.add(fn); return () => ticks.delete(fn); },
   });
   return { dom, root, View, ticks };
 }
@@ -117,4 +119,13 @@ test('reasoning block emits data-expanded alongside data-open when toggled', asy
   }
   await React.act(() => row.click());
   checkState(false);
+  // A pointer selection inside the row ends in a click that must not toggle it.
+  const selection = dom.window.getSelection();
+  const pointerClick = () => React.act(() => row.dispatchEvent(new dom.window.MouseEvent('click', { detail: 1, bubbles: true })));
+  selection.selectAllChildren(row.querySelector('.dss-sum-fade'));
+  await pointerClick();
+  checkState(false);
+  selection.removeAllRanges();
+  await pointerClick();
+  checkState(true);
 });

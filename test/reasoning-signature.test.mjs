@@ -22,6 +22,9 @@ test('reasoning display hides streamed signatures and paces only displayable tex
     globalThis.document = saved.document;
     globalThis.IS_REACT_ACT_ENVIRONMENT = saved.act;
   });
+  // Paced reveals run on browser intervals; tests fire them by hand.
+  dom.window.setInterval = fn => { ticks.add(fn); return fn; };
+  dom.window.clearInterval = fn => { ticks.delete(fn); };
   let plugin, View;
   dom.window.__ModuleLoader__ = { load({ factory }) { plugin = factory(name => {
     if (name === 'react') return React;
@@ -36,7 +39,6 @@ test('reasoning display hides streamed signatures and paces only displayable tex
       register(meta, component) { if (meta.key === 'assistant-step') View = component; return () => {}; },
     } : undefined,
     effect(fn) { cleanups.push(fn()); },
-    interval(fn) { ticks.add(fn); return () => ticks.delete(fn); },
   });
   const render = async (text, status = 'running', key = 'stream') => {
     await React.act(() => root.render(React.createElement(View, {

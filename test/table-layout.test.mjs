@@ -19,7 +19,6 @@ function tableCss(boot) {
     plugin.apply({
       get: name => name === 'slots' ? { inject(_name, register) { cleanups.push(register()); }, register: () => () => {} } : undefined,
       effect(fn) { cleanups.push(fn()); },
-      interval() { return () => {}; },
     });
     const tags = dom.window.document.querySelectorAll('style[data-plugin="dsh-plugin-smooth-stream"]');
     assert.equal(tags.length, 1);

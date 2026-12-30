@@ -46,12 +46,28 @@ export async function checkInteractions(page, artifacts, label, reasoningText = 
     if (artifacts) await page.screenshot({ path: join(artifacts, `${label}-${kind}-quote.png`) });
     if (results[kind].quote) {
       await quote.click();
-      await page.waitForFunction(value => document.querySelector('[data-composer-seat]')?.textContent.includes(value), selected);
+      // DSH 0.4 quotes a reply as Markdown, which escapes the fixture's underscores.
+      await page.waitForFunction(value => document.querySelector('[data-composer-seat]')?.textContent.replaceAll('\\', '').includes(value), selected);
       results[kind].composer = true;
     }
     await page.mouse.click(5, 5);
     await page.keyboard.press('Escape');
   }
+  // Dragging across a reasoning row selects its text; only a plain click toggles it.
+  const row = page.locator('.dss-dr-row').last();
+  await row.click();
+  await page.locator('.dss-nr-root:not([data-expanded]) .dss-nr-summary').last().waitFor();
+  await row.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const summary = await row.locator('.dss-nr-summary').boundingBox();
+  await page.mouse.move(summary.x + 2, summary.y + summary.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(summary.x + 120, summary.y + summary.height / 2, { steps: 10 });
+  await page.mouse.up();
+  results.row = await row.evaluate(el => ({ selected: String(getSelection()).trim(), expanded: el.getAttribute('aria-expanded') }));
+  if (artifacts) await page.screenshot({ path: join(artifacts, `${label}-row-selection.png`) });
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await row.click();
+  results.row.reopened = await row.getAttribute('aria-expanded');
   const file = page.locator('[data-chat-group-part="response"]').getByRole('button', { name: /smooth-qa\.txt/ }).last();
   await file.scrollIntoViewIfNeeded();
   const observeMenuOnce = async temperature => {
@@ -67,6 +83,7 @@ export async function checkInteractions(page, artifacts, label, reasoningText = 
       items: opened ? await menu.getByRole('menuitem').count() : 0 };
     if (artifacts) await page.screenshot({ path: join(artifacts, `${label}-file-menu-${temperature}.png`) });
     await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
     return observation;
   };
   // DSH 0.2.3 gives each menu provider about a second; a cold file lookup can miss it.
@@ -76,14 +93,20 @@ export async function checkInteractions(page, artifacts, label, reasoningText = 
   };
   results.coldMenu = await observeMenu('cold');
   await file.click();
-  results.preview = await page.getByText('SMOOTH_QA_FILE_CONTENT', { exact: true }).first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+  const preview = page.getByText('SMOOTH_QA_FILE_CONTENT', { exact: true }).first();
+  await preview.waitFor({ timeout: 10000 });
+  results.preview = true;
   if (artifacts) await page.screenshot({ path: join(artifacts, `${label}-file-preview.png`) });
   results.warmMenu = await observeMenu('warm');
+  await page.getByRole('button', { name: /^(Close|关闭)$/ }).click();
+  await preview.waitFor({ state: 'hidden' });
   if (artifacts) {
     await writeFile(join(artifacts, `${label}-interactions.json`), JSON.stringify(results, null, 2));
   }
   assert.ok(results.reply.quote && results.reply.composer, 'Settled reply Quote reaches composer');
   assert.ok(results.reasoning.quote && results.reasoning.composer, 'Expanded settled reasoning Quote reaches composer');
+  assert.ok(results.row.selected.length > 5 && results.row.expanded === 'false' && results.row.reopened === 'true',
+    `Selecting reasoning row text does not toggle it: ${JSON.stringify(results.row)}`);
   for (const menu of [results.coldMenu, results.warmMenu]) {
     assert.ok(menu.opened && menu.items > 0, 'Inline file right-click opens an actionable host menu');
     assert.match(menu.text, /Download|下载/, 'Host file download action is present');

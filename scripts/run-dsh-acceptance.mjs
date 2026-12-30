@@ -89,10 +89,19 @@ try {
     page.on('pageerror', error => errors.push(String(error)));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     try {
+      const composer = page.locator('[data-composer-seat]:visible');
+      const replies = page.locator('[data-chat-group-part="response"]');
+      const answer = replies.getByText('SMOOTH_QA_ANSWER', { exact: true }).first();
+      const openSession = async (title, content) => {
+        // Let DSH finish restoring its initial session before changing it.
+        await composer.waitFor({ timeout: 60000 });
+        if (!await content.isVisible()) await page.getByText(title, { exact: true }).first().click({ timeout: 60000 });
+        await content.waitFor();
+      };
       await page.goto(launchUrl);
       if (phase === 'fresh') await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 60000 });
-      await page.getByText('Smooth Stream acceptance', { exact: true }).first().click({ timeout: 60000 });
-      await page.locator('[data-chat-group-part="response"] .dss-body').first().waitFor({ timeout: 30000 });
+      await openSession('Smooth Stream acceptance', answer);
+      await replies.locator('.dss-body').first().waitFor();
       for (const button of await page.getByRole('button', { name: /^(Completed|已完成，用时)/ }).all()) await button.click();
       // Count the actual host's split seats, including folded process content.
       const initialCount = phase === 'fresh' ? 1 : 2;
@@ -128,8 +137,8 @@ try {
         }
       };
       const showAcceptance = async () => {
-        await page.getByText('Smooth Stream acceptance', { exact: true }).first().click();
-        await page.locator('[data-chat-group-part="response"] .dss-body').getByText('SMOOTH_QA_ANSWER', { exact: true }).first().waitFor();
+        await openSession('Smooth Stream acceptance', answer);
+        await replies.locator('.dss-body').getByText('SMOOTH_QA_ANSWER', { exact: true }).first().waitFor();
         for (const button of await page.getByRole('button', { name: /^(Completed|已完成，用时)/ }).all()) {
           if (await button.getAttribute('aria-expanded') === 'false') await button.click();
         }
@@ -193,9 +202,10 @@ try {
       if (process.env.DSH_QA_INTERACTIONS === '1') {
         await checkInteractions(page, process.env.DSH_QA_ARTIFACTS, `${version}-${phase}`,
           (translation ? translatedThought : thought).split('\n\n')[0]);
-        await page.getByRole('button', { name: /^(Close|关闭)$/ }).click();
+        assert.deepEqual(errors, [], 'Browser errors during quote and file interactions');
         await page.reload();
-        await page.locator('.dss-body').getByText('SMOOTH_QA_ANSWER', { exact: true }).first().waitFor();
+        await replies.locator('.dss-body').getByText('SMOOTH_QA_ANSWER', { exact: true }).first().waitFor();
+        assert.deepEqual(errors, [], 'Browser errors while restoring the session after file preview');
         for (const button of await page.getByRole('button', { name: /^(Completed|已完成，用时)/ }).all()) {
           if (await button.getAttribute('aria-expanded') === 'false') await button.click();
         }
@@ -226,8 +236,9 @@ try {
       // Observe actual live chat, including short-lived prefix states and reveal
       // nodes. The settings preview is deliberately excluded from this sample.
       await page.evaluate(checkWholePage => {
-        const stats = window.__smoothQA = { leaks: [], fresh: 0, motionErrors: [], emptySummaries: 0, summaryErrors: [] };
+        const stats = window.__smoothQA = { leaks: [], fresh: 0, streaming: 0, motionErrors: [], emptySummaries: 0, summaryErrors: [] };
         const sample = () => {
+          if (document.querySelector('.dss-root[data-streaming]')) stats.streaming++;
           // Older official hosts still expose raw reasoning in their own live
           // process preview. Assert the whole page on rc.5 and plugin-owned
           // output on retained hosts, whose native preview is outside our slot.
@@ -260,6 +271,8 @@ try {
       assert.equal(await page.locator('[data-chat-group-part="response"] .dss-dr-row').count(), 0);
       const live = await page.evaluate(() => { clearInterval(window.__smoothQATimer); return window.__smoothQA; });
       assert.ok(live.fresh > 0, 'Sample actual live reveal states');
+      assert.ok(live.streaming > 0, 'A live reply carries the streaming mark the host reads for text selection');
+      await page.waitForFunction(() => !document.querySelector('.dss-root[data-streaming]'));
       assert.deepEqual(live.motionErrors, []);
       assert.deepEqual(live.summaryErrors, []);
       if (nativeChildSlots) assert.ok(live.emptySummaries > 0, 'Observe the early reasoning row before its first newline');
@@ -396,8 +409,7 @@ try {
         const openReveal = async value => {
           await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [key, value]);
           await page.reload();
-          await page.getByText('Smooth Stream reveal', { exact: true }).first().click();
-          await page.getByText('SMOOTH_QA_REVEAL_READY', { exact: true }).first().waitFor();
+          await openSession('Smooth Stream reveal', replies.getByText('SMOOTH_QA_REVEAL_READY', { exact: true }).first());
         };
         const revealTables = () => page.locator('[data-chat-group-part="response"]').filter({ hasText: 'SMOOTH_QA_REVEAL_DONE' })
           .evaluateAll(replies => replies.map(reply => [...reply.querySelectorAll('.md-table-wide')].map(wrap => {
@@ -497,6 +509,7 @@ try {
           await openSettings();
         }
         await page.reload();
+        await answer.waitFor();
         await openSettings();
         assert.equal(await page.getByRole('checkbox', { name: /Enable Smooth Stream/ }).isChecked(), false);
         assert.equal(await page.getByRole('button', { name: 'Rise', exact: true }).getAttribute('data-on'), 'true');

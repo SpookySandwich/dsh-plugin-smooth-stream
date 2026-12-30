@@ -48,8 +48,7 @@
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-chat",
         "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-modules",
-        "@deepseek-ai/dsh-cordis-client-runner"
+        "@deepseek-ai/dsh-client-modules"
       ]
     }
   },

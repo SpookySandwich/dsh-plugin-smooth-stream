@@ -26,6 +26,9 @@ function mountPlugin(t, providers = {}) {
     globalThis.document = previous.document;
     globalThis.IS_REACT_ACT_ENVIRONMENT = previous.act;
   });
+  // Paced reveals run on browser intervals; tests fire them by hand.
+  dom.window.setInterval = fn => { ticks.add(fn); return fn; };
+  dom.window.clearInterval = fn => { ticks.delete(fn); };
   let plugin, View, meta, disposeRegistration;
   let active = true;
   dom.window.__ModuleLoader__ = { load({ factory }) { plugin = factory(name => name === 'react' ? React : {}); } };
@@ -50,7 +53,6 @@ function mountPlugin(t, providers = {}) {
       },
     } : undefined,
     effect(fn) { cleanups.push(fn()); },
-    interval(fn) { ticks.add(fn); return () => ticks.delete(fn); },
   });
   // Like DSH, bind renderSlot only for entries declaring children. The outlet
   // renders its elected provider, or opts.fallback when the slot has no entries.

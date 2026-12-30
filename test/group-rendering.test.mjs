@@ -27,6 +27,7 @@ for (const failMarkdown of [false, true]) {
       globalThis.IS_REACT_ACT_ENVIRONMENT = previous.act;
       console.error = originalError;
     });
+    dom.window.setInterval = () => 0;
     let plugin, View;
     dom.window.__ModuleLoader__ = { load({ factory }) { plugin = factory(name => {
       if (name === 'react') return React;
@@ -49,7 +50,6 @@ for (const failMarkdown of [false, true]) {
         },
       } : undefined,
       effect(fn) { cleanups.push(fn()); },
-      interval() { return () => {}; },
     });
     const attachments = [{ id: 'one' }, { id: 'two' }];
     const blocks = [{ kind: 'reasoning', text: '<signature>metadata.payload</signature>\n\nUnique reasoning.' },
@@ -68,8 +68,11 @@ for (const failMarkdown of [false, true]) {
             return React.createElement('div', { 'data-gallery': true }, 'Image gallery');
           },
         })))));
+    const liveSeats = () => dom.window.document.querySelectorAll('.dss-root[data-streaming]').length;
     await React.act(() => render('running'));
+    assert.equal(liveSeats(), 2, 'Both seats mark live output, including plain-text fallback');
     await React.act(() => render('interrupted'));
+    assert.equal(liveSeats(), 0, 'Cancellation clears the live marker');
     const reasoning = dom.window.document.querySelector('[data-part="reasoning"]');
     const response = dom.window.document.querySelector('[data-part="response"]');
     assert.equal(reasoning.textContent.includes('Unique answer.'), false, 'Reasoning seat must not duplicate the answer');
@@ -79,6 +82,10 @@ for (const failMarkdown of [false, true]) {
     assert.equal(dom.window.document.body.textContent.includes('metadata.payload'), false, 'Fallback and normal rendering both prepare reasoning');
     if (failMarkdown) {
       assert.ok(errors.length > 0, 'Exercise the error boundary');
+      await React.act(() => render('running'));
+      assert.equal(liveSeats(), 2);
+      await React.act(() => render('settled'));
+      assert.equal(liveSeats(), 0, 'Settlement clears the live marker from the same fallback');
       return;
     }
     assert.equal(dom.window.document.querySelectorAll('[data-gallery]').length, 1);

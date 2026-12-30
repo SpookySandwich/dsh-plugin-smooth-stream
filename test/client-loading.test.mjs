@@ -20,10 +20,10 @@ const requiredModules = {
   workspaces: '@deepseek-ai/dsh-api-workspace-controller',
   locale: '@deepseek-ai/dsh-client-locale',
   modules: '@deepseek-ai/dsh-client-modules',
-  timer: '@deepseek-ai/dsh-cordis-client-runner',
 };
 
-test('client waits for its declared DSH services and registers after they become available', async t => {
+// DSH 0.4 renamed its timer service without an alias, so a host provides one key or the other.
+for (const [release, timer] of [['0.3', 'timer'], ['0.4', 'std:timer']]) test(`client waits for its declared DSH services and registers on a ${release} host`, async t => {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: 'https://qa.test/' });
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); dom.window.close(); });
@@ -49,7 +49,7 @@ test('client waits for its declared DSH services and registers after they become
   const services = {
     slots, sessions: { open() {}, list: { subscribe: () => () => {}, getSnapshot: () => ({ ids: [], byId: {} }) } },
     workspaces: { list: { subscribe: () => () => {}, getSnapshot: () => ({ items: [] }) } },
-    locale: {}, modules: {}, timer: {},
+    locale: {}, modules: {}, [timer]: {},
   };
   const fiber = ctx.plugin(plugin);
   await new Promise(resolve => setImmediate(resolve));
@@ -57,9 +57,9 @@ test('client waits for its declared DSH services and registers after they become
   assert.deepEqual(injected, []);
   for (const service of plugin.inject) {
     assert.ok(pkg.dsh.client.inject.includes(requiredModules[service]), `Missing provider module for ${service}`);
-    ctx.provide(service, services[service]);
   }
-  await fiber;
+  for (const [service, value] of Object.entries(services)) ctx.provide(service, value);
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(fiber.state, 2, String(fiber.error ?? 'client did not start'));
   assert.deepEqual(injected.sort(), expectedSlots[pkg.name].sort());
   assert.equal(warnings.length, 0, 'Registration must not hide initialization errors');

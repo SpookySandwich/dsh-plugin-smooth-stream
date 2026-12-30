@@ -30,17 +30,19 @@ test('native Markdown receives labels, streaming and file links; optional host i
   let fileServiceAvailable = true;
   let sessionsAvailable = true;
   let liveCwd = 'C:\\workspace\\initial';
+  let remoteHost = null;
   const record = { cwd: 'C:\\workspace' };
   const list = { byId: { 'qa-session': record } };
   const sessions = {
     list: { getSnapshot: () => list },
-    binding: () => ({ session: { projections: { faceOf: () => ({ getSnapshot: () => liveCwd }) } } }),
+    binding: () => ({ session: { projections: { faceOf: key => ({ getSnapshot: () => key === 'workingDirectoryHost' ? remoteHost : liveCwd }) } } }),
   };
   const warnings = [];
   const native = { MarkdownText: React.memo(props => {
     markdown.push(props);
     return React.createElement('p', { 'data-native-markdown': true }, props.text);
   }) };
+  dom.window.setInterval = () => 0;
   let plugin;
   dom.window.__ModuleLoader__ = { load({ factory }) { plugin = factory(name => {
     if (name === 'react') return React;
@@ -69,7 +71,6 @@ test('native Markdown receives labels, streaming and file links; optional host i
       forClosing(owner, sessionId, getFileTriggerProps) { fileOwners.push({ owner, sessionId, getFileTriggerProps }); return mentions; },
     } : name === 'sessions' && sessionsAvailable ? sessions : undefined,
     effect(fn) { cleanups.push(fn()); },
-    interval() { return () => {}; },
   });
   const attachments = [{ id: 'red' }, { id: 'blue' }];
   const blocks = [{ kind: 'reasoning', text: 'A complete local thought.' }, { kind: 'text', text: 'A completed paragraph.\n\n' }, ...attachments.map(attachment => ({ kind: 'image', attachment }))];
@@ -90,9 +91,11 @@ test('native Markdown receives labels, streaming and file links; optional host i
   assert.equal(gallery.at(-1).images[1].attachment, attachments[1]);
   await React.act(() => render('running'));
   assert.equal(markdown.at(-1).streaming, true);
+  assert.ok(dom.window.document.querySelector('.dss-root[data-streaming]'), 'The host excludes a streaming reply from quoting');
   assert.equal(markdown.at(-1).labels, stableLabels, 'Stable locale must preserve the native streaming parser cache');
   await React.act(() => render('settled'));
   assert.equal(markdown.at(-1).streaming, false);
+  assert.equal(dom.window.document.querySelector('[data-streaming]'), null);
   const process = { foldable: true, spec: { answerStep: 1, inlineReasoning: true }, open: false };
   await React.act(() => render('settled', process));
   assert.equal(dom.window.document.querySelector('.dss-dr-row'), null, 'Respect the host process fold');
@@ -141,6 +144,12 @@ test('native Markdown receives labels, streaming and file links; optional host i
   assert.equal(target.kind, 'file');
   assert.equal(target.value.sessionId, 'qa-session');
   assert.equal(target.value.path, 'C:\\workspace\\changed\\report.txt', 'Resolve current session directory when the gesture fires');
+  assert.equal('hostId' in target.value, false, 'A local session names no execution host');
+  remoteHost = { id: 'qa-remote', cwd: '/remote/work' };
+  const remote = trigger.onContextMenu().value;
+  assert.equal(remote.hostId, 'qa-remote', 'A remote session names its execution host');
+  assert.equal(remote.path, '/remote/work/report.txt', 'Resolve against the directory on that host');
+  remoteHost = null;
   for (const path of ['C:\\elsewhere\\report.txt', '/tmp/report.txt', '\\\\server\\share\\report.txt']) {
     assert.equal(fileOwners.at(-1).getFileTriggerProps(path).onContextMenu().value.path, path);
   }

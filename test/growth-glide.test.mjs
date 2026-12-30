@@ -35,6 +35,7 @@ test('streaming growth eases the reply height while the host scrollport stays un
   Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetHeight', {
     get() { return this.style.height ? parseFloat(this.style.height) : content; },
   });
+  dom.window.setInterval = () => 0;
   let plugin;
   dom.window.__ModuleLoader__ = { load({ factory }) { plugin = factory(name => name === 'react' ? React : {}); } };
   runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), {
@@ -47,7 +48,6 @@ test('streaming growth eases the reply height while the host scrollport stays un
       register(meta, component) { if (meta.key === 'assistant-step') View = component; return () => {}; },
     } : undefined,
     effect(fn) { cleanups.push(fn()); },
-    interval() { return () => {}; },
   });
   const render = status => React.act(() => root.render(React.createElement(View, {
     node: { data: { status, step: 1, blocks: [{ kind: 'text', text: 'A paragraph that keeps streaming.\n\n' }] } }, t: key => key,
